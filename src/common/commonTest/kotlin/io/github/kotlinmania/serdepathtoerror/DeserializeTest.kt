@@ -687,14 +687,15 @@ class DeserializeTest {
     }
 
     @Test
-    fun testMapAccessResetsCapturedKeyOnNonStringKey() {
+    fun testMapAccessClearsCapturedKeyBetweenEntries() {
         val track = Track.new()
-        var step = 0
+        var keyStep = 0
+        var valStep = 0
         val delegateAccess =
             object : MapAccess {
                 override fun <K> nextKeySeed(seed: DeserializeSeed<K>): SerdeResult<K?> {
-                    step += 1
-                    return when (step) {
+                    keyStep += 1
+                    return when (keyStep) {
                         1 -> {
                             @Suppress("UNCHECKED_CAST")
                             seed.deserialize(
@@ -709,11 +710,18 @@ class DeserializeTest {
                     }
                 }
 
-                override fun <V> nextValueSeed(seed: DeserializeSeed<V>): SerdeResult<V> =
-                    SerdeResult.failure(SerdeError.custom("boom"))
+                override fun <V> nextValueSeed(seed: DeserializeSeed<V>): SerdeResult<V> {
+                    valStep += 1
+                    return if (valStep == 1) {
+                        seed.deserialize(JsonDeserializer(JsonParser("\"ok\"")))
+                    } else {
+                        seed.deserialize(JsonDeserializer(JsonParser("123")))
+                    }
+                }
             }
         val pathAccess = PathMapAccess(delegateAccess, Chain.Root, track)
         assertEquals("first", pathAccess.nextKeySeed(deSeed(StringDeserialize)).getOrThrow())
+        assertEquals("ok", pathAccess.nextValueSeed(deSeed(StringDeserialize)).getOrThrow())
         assertEquals("non-string", pathAccess.nextKeySeed(deSeed(StringDeserialize)).getOrThrow())
         val err = pathAccess.nextValueSeed(deSeed(StringDeserialize))
         assertTrue(err.isFailure)
