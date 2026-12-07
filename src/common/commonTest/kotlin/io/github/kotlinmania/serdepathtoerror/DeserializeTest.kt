@@ -2,7 +2,6 @@
 package io.github.kotlinmania.serdepathtoerror
 
 import io.github.kotlinmania.serde.SerdeError
-import io.github.kotlinmania.serde.SerdeException
 import io.github.kotlinmania.serde.SerdeResult
 import io.github.kotlinmania.serde.serdeCatching
 import io.github.kotlinmania.serdecore.de.Deserialize
@@ -12,6 +11,7 @@ import io.github.kotlinmania.serdecore.de.EnumAccess
 import io.github.kotlinmania.serdecore.de.I32Deserialize
 import io.github.kotlinmania.serdecore.de.MapAccess
 import io.github.kotlinmania.serdecore.de.SeqAccess
+import io.github.kotlinmania.serdecore.de.SeqElement
 import io.github.kotlinmania.serdecore.de.StringDeserialize
 import io.github.kotlinmania.serdecore.de.Visitor
 import io.github.kotlinmania.serdejson.JsonDeserializer
@@ -63,8 +63,10 @@ private class ListDeserialize<T>(
                         val result = mutableListOf<T>()
                         val seed = deSeed(elemDe)
                         while (true) {
-                            val elem = access.nextElementSeed(seed).getOrThrow() ?: break
-                            result.add(elem)
+                            when (val elem = access.nextElementSeed(seed).getOrThrow()) {
+                                is SeqElement.Some -> result.add(elem.value)
+                                SeqElement.None -> break
+                            }
                         }
                         result
                     }
@@ -111,8 +113,14 @@ private object TupleVariantVisitor : Visitor<Pair<String, String>> {
 
     override fun <A : SeqAccess> visitSeq(access: A): SerdeResult<Pair<String, String>> =
         serdeCatching {
-            val first = access.nextElementSeed(deSeed(StringDeserialize)).getOrThrow()!!
-            val second = access.nextElementSeed(deSeed(StringDeserialize)).getOrThrow()!!
+            val first =
+                access.nextElementSeed(deSeed(StringDeserialize)).getOrThrow().unwrapOrElse {
+                    SerdeError.invalidLength(0, this).raise()
+                }
+            val second =
+                access.nextElementSeed(deSeed(StringDeserialize)).getOrThrow().unwrapOrElse {
+                    SerdeError.invalidLength(1, this).raise()
+                }
             Pair(first, second)
         }
 }
@@ -453,11 +461,13 @@ private data class FixedPair(
                         serdeCatching {
                             val strSeed = deSeed(StringDeserialize)
                             val first =
-                                access.nextElementSeed(strSeed).getOrThrow()
-                                    ?: throw SerdeException(SerdeError.invalidLength(0, this))
+                                access.nextElementSeed(strSeed).getOrThrow().unwrapOrElse {
+                                    SerdeError.invalidLength(0, this).raise()
+                                }
                             val second =
-                                access.nextElementSeed(strSeed).getOrThrow()
-                                    ?: throw SerdeException(SerdeError.invalidLength(1, this))
+                                access.nextElementSeed(strSeed).getOrThrow().unwrapOrElse {
+                                    SerdeError.invalidLength(1, this).raise()
+                                }
                             FixedPair(first, second)
                         }
                 },

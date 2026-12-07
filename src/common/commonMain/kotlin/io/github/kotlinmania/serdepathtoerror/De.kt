@@ -9,6 +9,7 @@ import io.github.kotlinmania.serdecore.de.Deserializer
 import io.github.kotlinmania.serdecore.de.EnumAccess
 import io.github.kotlinmania.serdecore.de.MapAccess
 import io.github.kotlinmania.serdecore.de.SeqAccess
+import io.github.kotlinmania.serdecore.de.SeqElement
 import io.github.kotlinmania.serdecore.de.VariantAccess
 import io.github.kotlinmania.serdecore.de.Visitor
 
@@ -247,7 +248,7 @@ internal class PathSeqAccess(
 ) : SeqAccess {
     private var index = 0
 
-    override fun <T> nextElementSeed(seed: DeserializeSeed<T>): SerdeResult<T?> {
+    override fun <T> nextElementSeed(seed: DeserializeSeed<T>): SerdeResult<SeqElement<T>> {
         val elementChain = Chain.Seq(chain, index)
         index += 1
         return delegate

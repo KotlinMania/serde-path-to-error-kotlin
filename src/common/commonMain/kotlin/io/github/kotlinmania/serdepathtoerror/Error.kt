@@ -1,7 +1,6 @@
 package io.github.kotlinmania.serdepathtoerror
 
 import io.github.kotlinmania.serde.SerdeError
-import io.github.kotlinmania.serde.SerdeException
 import io.github.kotlinmania.serde.SerdeResult
 import io.github.kotlinmania.serdecore.StdError
 
@@ -71,7 +70,7 @@ public class PathResult<T, E> internal constructor(
                 if (orig is Throwable) {
                     throw orig
                 } else {
-                    throw SerdeException(error.toSerdeError())
+                    error.toSerdeError().raise()
                 }
             }
             else -> error("PathResult class invariant violated: both value and error are null")
