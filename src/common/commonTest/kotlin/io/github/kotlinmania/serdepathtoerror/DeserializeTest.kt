@@ -18,6 +18,9 @@ import io.github.kotlinmania.serdejson.JsonDeserializer
 import io.github.kotlinmania.serdejson.JsonParser
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private fun <T> deSeed(deserialize: Deserialize<T>): DeserializeSeed<T> =
     object : DeserializeSeed<T> {
@@ -661,5 +664,59 @@ class DeserializeTest {
             }
         }"""
         testDeserialize(j, MapDeserialize(I32Deserialize, Dependency), "100.version")
+    }
+
+    @Test
+    fun testDeserializeNullOptionReturnsPathResultOkNull() {
+        val parser = JsonParser("null")
+        val de = JsonDeserializer(parser)
+        val result =
+            io.github.kotlinmania.serdepathtoerror
+                .deserialize(de, OptionDeserialize(StringDeserialize))
+        assertTrue(result.isSuccess())
+        assertFalse(result.isFailure())
+        assertNull(result.getOrThrow())
+        assertNull(result.getOrNull())
+        assertNull(result.toSerdeResult().getOrThrow())
+        assertEquals("PathResult.Success(null)", result.toString())
+
+        val direct = PathResult.ok<String?, SerdeError>(null)
+        assertTrue(direct.isSuccess())
+        assertNull(direct.getOrThrow())
+        assertEquals(direct, result)
+    }
+
+    @Test
+    fun testMapAccessResetsCapturedKeyOnNonStringKey() {
+        val track = Track.new()
+        var step = 0
+        val delegateAccess =
+            object : MapAccess {
+                override fun <K> nextKeySeed(seed: DeserializeSeed<K>): SerdeResult<K?> {
+                    step += 1
+                    return when (step) {
+                        1 -> {
+                            @Suppress("UNCHECKED_CAST")
+                            seed.deserialize(
+                                object : Deserializer by JsonDeserializer(JsonParser("\"first\"")) {},
+                            ) as SerdeResult<K?>
+                        }
+                        2 -> {
+                            @Suppress("UNCHECKED_CAST")
+                            SerdeResult.success("non-string" as K)
+                        }
+                        else -> SerdeResult.success(null)
+                    }
+                }
+
+                override fun <V> nextValueSeed(seed: DeserializeSeed<V>): SerdeResult<V> =
+                    SerdeResult.failure(SerdeError.custom("boom"))
+            }
+        val pathAccess = PathMapAccess(delegateAccess, Chain.Root, track)
+        assertEquals("first", pathAccess.nextKeySeed(deSeed(StringDeserialize)).getOrThrow())
+        assertEquals("non-string", pathAccess.nextKeySeed(deSeed(StringDeserialize)).getOrThrow())
+        val err = pathAccess.nextValueSeed(deSeed(StringDeserialize))
+        assertTrue(err.isFailure)
+        assertEquals("?", track.path().toString())
     }
 }

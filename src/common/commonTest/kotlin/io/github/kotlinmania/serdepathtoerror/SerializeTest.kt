@@ -40,6 +40,31 @@ class SerializeTest {
         testSerialize(outerMap, "100.k")
     }
 
+    @Test
+    fun testMapEnumNewtypeAndOptionKeys() {
+        val unitVariantKey =
+            object : Serialize {
+                override fun <Ok> serialize(serializer: Serializer<Ok>): SerdeResult<Ok> =
+                    serializer.serializeUnitVariant("Kind", 0u, "Active")
+            }
+        val optionKey =
+            object : Serialize {
+                override fun <Ok> serialize(serializer: Serializer<Ok>): SerdeResult<Ok> =
+                    serializer.serializeSome(StringSerialize("opt_key"))
+            }
+        val newtypeKey =
+            object : Serialize {
+                override fun <Ok> serialize(serializer: Serializer<Ok>): SerdeResult<Ok> =
+                    serializer.serializeNewtypeStruct("KeyWrapper", StringSerialize("wrapped_key"))
+            }
+
+        val innerMap = MapSerialize(listOf(newtypeKey to FailingRefCell()))
+        val midMap = MapSerialize(listOf(optionKey to innerMap))
+        val outerMap = MapSerialize(listOf(unitVariantKey to midMap))
+
+        testSerialize(outerMap, "Active.opt_key.wrapped_key")
+    }
+
     private data class Outer(
         val k: Inner,
     ) : Serialize {

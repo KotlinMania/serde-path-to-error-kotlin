@@ -267,6 +267,7 @@ internal class PathMapAccess(
     private var capturedKey: String? = null
 
     override fun <K> nextKeySeed(seed: DeserializeSeed<K>): SerdeResult<K?> {
+        capturedKey = null
         val captureSeed = CaptureKeySeed(seed) { capturedKey = it }
         return delegate.nextKeySeed(captureSeed).mapError { err ->
             val key = capturedKey
