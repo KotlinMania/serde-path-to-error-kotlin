@@ -114,12 +114,14 @@ private object TupleVariantVisitor : Visitor<Pair<String, String>> {
     override fun <A : SeqAccess> visitSeq(access: A): SerdeResult<Pair<String, String>> =
         serdeCatching {
             val first =
-                access.nextElementSeed(deSeed(StringDeserialize)).getOrThrow().unwrapOrElse {
-                    SerdeError.invalidLength(0, this).raise()
+                when (val elem = access.nextElementSeed(deSeed(StringDeserialize)).getOrThrow()) {
+                    is SeqElement.Some -> elem.value
+                    SeqElement.None -> SerdeError.invalidLength(0, this).raise()
                 }
             val second =
-                access.nextElementSeed(deSeed(StringDeserialize)).getOrThrow().unwrapOrElse {
-                    SerdeError.invalidLength(1, this).raise()
+                when (val elem = access.nextElementSeed(deSeed(StringDeserialize)).getOrThrow()) {
+                    is SeqElement.Some -> elem.value
+                    SeqElement.None -> SerdeError.invalidLength(1, this).raise()
                 }
             Pair(first, second)
         }
@@ -461,12 +463,14 @@ private data class FixedPair(
                         serdeCatching {
                             val strSeed = deSeed(StringDeserialize)
                             val first =
-                                access.nextElementSeed(strSeed).getOrThrow().unwrapOrElse {
-                                    SerdeError.invalidLength(0, this).raise()
+                                when (val elem = access.nextElementSeed(strSeed).getOrThrow()) {
+                                    is SeqElement.Some -> elem.value
+                                    SeqElement.None -> SerdeError.invalidLength(0, this).raise()
                                 }
                             val second =
-                                access.nextElementSeed(strSeed).getOrThrow().unwrapOrElse {
-                                    SerdeError.invalidLength(1, this).raise()
+                                when (val elem = access.nextElementSeed(strSeed).getOrThrow()) {
+                                    is SeqElement.Some -> elem.value
+                                    SeqElement.None -> SerdeError.invalidLength(1, this).raise()
                                 }
                             FixedPair(first, second)
                         }
