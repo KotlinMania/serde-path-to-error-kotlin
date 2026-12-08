@@ -49,64 +49,75 @@ public class Error<out E>(
 public class PathResult<T, E> internal constructor(
     public val value: T?,
     public val error: Error<E>?,
+    private val hasError: Boolean = error != null,
 ) {
     init {
-        require((value == null) != (error == null)) {
-            "PathResult must carry exactly one of value or error (got value=$value, error=$error)"
+        require(!hasError || error != null) {
+            "PathResult failure must carry a non-null error"
+        }
+        require(hasError || error == null) {
+            "PathResult success must carry a null error (got error=$error)"
         }
     }
 
     public companion object {
-        public fun <T, E> ok(value: T): PathResult<T, E> = PathResult(value, null)
+        public fun <T, E> ok(value: T): PathResult<T, E> = PathResult(value, null, hasError = false)
 
-        public fun <T, E> err(error: Error<E>): PathResult<T, E> = PathResult(null, error)
+        public fun <T, E> err(error: Error<E>): PathResult<T, E> = PathResult(null, error, hasError = true)
     }
 
+    @Suppress("UNCHECKED_CAST")
     public fun getOrThrow(): T =
-        when {
-            value != null -> value
-            error != null -> {
-                val orig = error.original
-                if (orig is Throwable) {
-                    throw orig
-                } else {
-                    error.toSerdeError().raise()
-                }
+        if (!hasError) {
+            value as T
+        } else {
+            val err = error!!
+            val orig = err.original
+            if (orig is Throwable) {
+                throw orig
+            } else {
+                err.toSerdeError().raise()
             }
-            else -> error("PathResult class invariant violated: both value and error are null")
         }
 
-    public fun getOrNull(): T? = value
+    public fun getOrNull(): T? = if (!hasError) value else null
 
     public fun unwrapErr(): Error<E> =
-        when {
-            error != null -> error
-            else -> error("called unwrapErr on successful PathResult with value: $value")
+        if (hasError) {
+            error!!
+        } else {
+            error("called unwrapErr on successful PathResult with value: $value")
         }
 
-    public fun isSuccess(): Boolean = value != null
+    public fun isSuccess(): Boolean = !hasError
 
-    public fun isFailure(): Boolean = error != null
+    public fun isFailure(): Boolean = hasError
 
+    @Suppress("UNCHECKED_CAST")
     public fun toSerdeResult(): SerdeResult<T> =
-        when {
-            value != null -> SerdeResult.success(value)
-            error != null -> SerdeResult.failure(error.toSerdeError())
-            else -> error("PathResult class invariant violated: both value and error are null")
+        if (!hasError) {
+            SerdeResult.success(value as T)
+        } else {
+            SerdeResult.failure(error!!.toSerdeError())
         }
 
     override fun toString(): String =
-        when {
-            value != null -> "PathResult.Success($value)"
-            error != null -> "PathResult.Failure($error)"
-            else -> "PathResult.Invalid"
+        if (!hasError) {
+            "PathResult.Success($value)"
+        } else {
+            "PathResult.Failure($error)"
         }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is PathResult<*, *>) return false
-        return value == other.value && error == other.error
+        return hasError == other.hasError && value == other.value && error == other.error
     }
 
-    override fun hashCode(): Int = (value?.hashCode() ?: 0) * 31 + (error?.hashCode() ?: 0)
+    override fun hashCode(): Int {
+        var result = hasError.hashCode()
+        result = 31 * result + (value?.hashCode() ?: 0)
+        result = 31 * result + (error?.hashCode() ?: 0)
+        return result
+    }
 }

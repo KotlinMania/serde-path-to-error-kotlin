@@ -417,17 +417,20 @@ internal class CaptureKeySerializer<Ok>(
 
     override fun serializeNone(): SerdeResult<Ok> = delegate.serializeNone()
 
-    override fun <T : Serialize> serializeSome(value: T): SerdeResult<Ok> = delegate.serializeSome(value)
+    override fun <T : Serialize> serializeSome(value: T): SerdeResult<Ok> =
+        delegate.serializeSome(CaptureKeySerialize(value, onKey))
 
     override fun serializeUnit(): SerdeResult<Ok> = delegate.serializeUnit()
 
     override fun serializeUnitStruct(name: String): SerdeResult<Ok> = delegate.serializeUnitStruct(name)
 
-    override fun serializeUnitVariant(name: String, variantIndex: UInt, variant: String): SerdeResult<Ok> =
-        delegate.serializeUnitVariant(name, variantIndex, variant)
+    override fun serializeUnitVariant(name: String, variantIndex: UInt, variant: String): SerdeResult<Ok> {
+        onKey(variant)
+        return delegate.serializeUnitVariant(name, variantIndex, variant)
+    }
 
     override fun <T : Serialize> serializeNewtypeStruct(name: String, value: T): SerdeResult<Ok> =
-        delegate.serializeNewtypeStruct(name, value)
+        delegate.serializeNewtypeStruct(name, CaptureKeySerialize(value, onKey))
 
     override fun <T : Serialize> serializeNewtypeVariant(name: String, variantIndex: UInt, variant: String, value: T): SerdeResult<Ok> =
         delegate.serializeNewtypeVariant(name, variantIndex, variant, value)
